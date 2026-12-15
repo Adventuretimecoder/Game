@@ -67,8 +67,8 @@
   }
 
   // ---------- layout
-  const TABS = [['dashboard', 'Dashboard', null], ['tickets', 'Tickets', 'tickets.view'], ['reports', 'Reports', 'reports.view'], ['alerts', 'Trade alerts', 'trades.view'],
-    ['users', 'Users', 'users.view'], ['audit', 'Audit log', 'audit.view'], ['roles', 'Roles', null]];
+  const TABS = [['dashboard', 'Dashboard', null], ['tickets', 'Tickets', 'tickets.view'], ['reports', 'Reports', 'reports.view'], ['cases', 'Cases', 'reports.view'], ['appeals', 'Appeals', 'appeals.review'],
+    ['alerts', 'Trade alerts', 'trades.view'], ['users', 'Users', 'users.view'], ['events', 'Events', null], ['analytics', 'Analytics', null], ['audit', 'Audit log', 'audit.view'], ['ai', 'AI', 'ai.manage'], ['roles', 'Roles', null]];
   let counts = {};
   function layout(active, left, main) {
     const n = { tickets: counts.tickets_open, reports: counts.reports_open, alerts: counts.alerts_open };
@@ -117,6 +117,7 @@
     layout('tickets', ticketMenu(''), loading());
     const t = await rpc('staff_ticket', { p_id: Number(id) });
     const roster = await rpc('staff_roster');
+    const saved = await rpc('staff_saved_replies').catch(() => []);
     const result = h('div');
     const show = (title, node, err) => { result.replaceChildren(h('div', { class: 'box' }, h('div', { class: 'bt', style: err ? '' : 'background:linear-gradient(#F4FBF2,#D3EDCC);color:#2C6E24' }, (err ? '✖ ' : '✔ ') + title), h('div', { class: 'bb' }, node))); };
     const qa = async (title, fn, render) => { try { const r = await fn(); show(title, render ? render(r) : h('div', {}, String(r ?? 'Done'))); } catch (e) { show(title, h('div', {}, e.message), true); } };
@@ -159,6 +160,30 @@
     const subt = h('div', { class: 'subtabs' });
     const drawSub = () => subt.replaceChildren(h('span', { class: internal ? '' : 'on', style: 'cursor:pointer', onclick: () => { internal = false; drawSub(); } }, 'Reply to player'), h('span', { class: internal ? 'on' : '', style: 'cursor:pointer', onclick: () => { internal = true; drawSub(); } }, 'Internal note'));
     drawSub();
+    // saved replies, tags, merge, error log, AI assistant
+    const savedSel = h('select', { class: 'fieldx', style: 'width:auto', onchange: () => { const r = saved.find((x) => String(x.id) === savedSel.value); if (r) { replyBox.value = (replyBox.value ? replyBox.value + '\n\n' : '') + r.body; savedSel.value = ''; internal = false; drawSub(); } } },
+      h('option', { value: '' }, 'Insert saved reply…'), saved.map((r) => h('option', { value: r.id }, r.title)));
+    const savedRow = h('div', { class: 'row2', style: 'margin-bottom:6px' }, savedSel, can('tickets.assign') ? btn('Save as saved reply', async () => { if (!replyBox.value.trim()) return toast('Write the reply first', true); const a = await ask('Save reply', [{ name: 't', label: 'Title', required: true }], 'Save'); if (a) await run(() => rpc('staff_saved_reply_save', { p_title: a.t, p_body: replyBox.value }), 'Saved for everyone'); }) : null);
+    const mergeFn = async () => { const a = await ask('Merge this ticket into another', [{ name: 'code', label: 'Other ticket from the same player (T-…)', required: true }], 'Merge', true); if (!a) return; const r = await run(() => rpc('staff_search', { p_q: a.code })); const x = r.find((y) => y.type === 'ticket'); if (!x) return toast('Ticket not found', true); await run(() => rpc('staff_ticket_merge', { p_from: tid, p_into: x.id }), 'Merged'); go('#/ticket/' + x.id); };
+    const tagsBox = box('🏷 Tags', h('div', { class: 'row2' }, (t.tags || []).length ? t.tags.map((x) => tag(x, x === 'has-error-log' ? 't-red' : 't-blu')) : h('span', { class: 'mute' }, 'No tags'),
+      btn('Edit', async () => { const a = await ask('Tags (comma separated)', [{ name: 'tags', label: 'e.g. bug, scam, vip', value: (t.tags || []).join(', ') }], 'Save'); if (a) { await run(() => rpc('staff_ticket_tags', { p_id: tid, p_tags: a.tags.split(',') }), 'Tags saved'); route(); } })));
+    const logArr = Array.isArray(t.client_log) ? t.client_log : [];
+    const errorBox = logArr.length || t.device ? box(`🐞 Player's error log (${logArr.length} entries)`,
+      t.device ? h('div', { class: 'small', style: 'margin-bottom:6px' }, `Build ${t.device.build} · ${t.device.screen} · viewport ${t.device.viewport} · ${t.device.lang} · ${t.device.online ? 'online' : 'OFFLINE'} · room ${t.device.room || '—'}`, h('div', { class: 'mute' }, t.device.ua)) : null,
+      logArr.length ? h('div', { style: 'max-height:260px;overflow:auto' }, table(['Time', 'Type', 'Message'], logArr.slice().reverse().map((e) => h('tr', { class: /error|promise/.test(e.type) ? 'hl' : '' }, h('td', {}, new Date(e.t).toLocaleTimeString()), h('td', {}, e.type), h('td', { class: 'wrapcell small' }, e.msg))))) : h('div', { class: 'mute' }, 'No errors were recorded on the device.')) : null;
+    const allQA = groups.flatMap(([, items]) => items.filter((i) => i[0]).map(([, l, f]) => [l, f]));
+    const aiOut = h('div');
+    const aiBox = box('✨ AI assistant (suggestions only)', aiOut, h('div', {}, btn('Ask the AI assistant', async () => {
+      aiOut.replaceChildren(h('div', { class: 'mute' }, 'Thinking…'));
+      const { data, error } = await sb.functions.invoke('support-ai', { body: { ticket_id: tid } });
+      const msg = error ? (await error.context?.json?.().catch(() => null))?.error || error.message : data?.error;
+      if (msg) return aiOut.replaceChildren(h('div', { style: 'color:#A3261C' }, msg));
+      aiOut.replaceChildren(h('div', { style: 'margin-bottom:6px' }, data.summary),
+        h('div', { class: 'row2 small' }, 'Suggested: ', tag(data.category || '—', 't-gry'), tag('priority ' + (data.priority || '—'), PRI[data.priority] || 't-gry'), data.escalate ? tag('escalate', 't-red') : null, (data.kb_refs || []).map((k) => tag(k, 't-pur'))),
+        (data.missing_info || []).length ? h('div', { class: 'small', style: 'margin-top:4px' }, h('b', {}, 'Missing: '), data.missing_info.join('; ')) : null,
+        (data.suggested_actions || []).length ? h('div', { class: 'row2', style: 'margin-top:6px' }, h('span', { class: 'small mute' }, 'Quick actions:'), data.suggested_actions.map((a) => { const m = allQA.find(([l]) => l.toLowerCase().startsWith(a.toLowerCase().split(' ')[0]) && l.toLowerCase().includes(a.toLowerCase().split(' ').slice(-1)[0])) || allQA.find(([l]) => l.toLowerCase().startsWith(a.toLowerCase())); return m ? btn(a, m[1]) : null; })) : null,
+        data.draft_reply ? h('div', { class: 'msg', style: 'margin-top:6px' }, h('div', { class: 'mh' }, h('b', {}, 'Draft reply'), h('span', { class: 'mute small' }, data.model)), h('div', { class: 'mb wrapcell' }, data.draft_reply), h('div', { style: 'padding:0 8px 6px' }, btn('Use as draft', () => { replyBox.value = data.draft_reply; internal = false; drawSub(); replyBox.focus(); }))) : null);
+    }, 'pri')));
     const statusSel = h('select', { class: 'fieldx', style: 'width:auto' }, [['', '(keep / waiting on player)'], ['waiting_player', 'Waiting on player'], ['waiting_staff', 'Waiting for staff'], ['escalated', 'Escalated'], ['resolved', 'Resolved'], ['closed', 'Closed']].map(([v, l]) => h('option', { value: v }, l)));
     const assignSel = h('select', { class: 'fieldx', style: 'width:auto' }, h('option', { value: '' }, '— unassigned —'), roster.staff.filter((s) => s.active).map((s) => h('option', { value: s.user_id, selected: s.user_id === t.assigned_to }, s.name)));
     const priSel = h('select', { class: 'fieldx', style: 'width:auto' }, ['low', 'normal', 'high', 'urgent'].map((p) => h('option', { value: p, selected: p === t.priority }, p)));
@@ -166,17 +191,18 @@
 
     layout('tickets', ticketMenu(''), [
       ...page([h('a', { onclick: () => go('#/tickets') }, 'Tickets'), ' » ', t.code], `${t.code}: ${t.subject}`, tag(t.priority.toUpperCase(), PRI[t.priority]), st(t.status),
-        h('span', { style: 'margin-left:auto', class: 'mute' }, 'Assigned:'), assignSel, priSel, btn('Save', saveMeta)),
+        h('span', { style: 'margin-left:auto', class: 'mute' }, 'Assigned:'), assignSel, priSel, btn('Save', saveMeta), can('tickets.assign') ? btn('Merge…', mergeFn) : null),
       h('div', { class: 'small mute' }, 'Player: ', can('users.view') ? h('a', { onclick: () => go('#/user/' + uid) }, t.player) : t.player, ` · ${t.category.replace(/_/g, ' ')} · opened ${fmt(t.created_at)}`, t.trade_ref ? ` · trade ${t.trade_ref}` : '', t.report_ref ? ` · report ${t.report_ref}` : '', t.item_ref ? ` · item ${t.item_ref}` : ''),
       h('div', { class: 'cols', style: 'grid-template-columns:1fr 380px' },
-        h('div', { class: 'stack' },
+        h('div', { class: 'stack' }, aiBox, errorBox,
           box('💬 Conversation', t.messages.map((m) => h('div', { class: 'msg' + (m.internal ? ' note' : '') }, h('div', { class: 'mh' }, h('b', {}, m.name), m.internal ? tag('Internal note', 't-yel') : m.staff ? tag('Staff', 't-blu') : tag('Player', 't-gry'), h('span', { class: 'mute' }, fmt(m.at))), h('div', { class: 'mb wrapcell' }, m.body))),
             t.events.filter((e) => e.event === 'quick_action').slice(-6).map((e) => h('div', { class: 'small mute' }, `» ${fmt(e.at)} – ${e.who}: ${e.detail}`))),
-          box('✏ Reply', subt, replyBox, h('div', { class: 'row2', style: 'margin-top:6px' }, h('span', { class: 'mute small', style: 'margin-left:auto' }, 'Set status:'), statusSel,
+          box('✏ Reply', subt, savedRow, replyBox, h('div', { class: 'row2', style: 'margin-top:6px' }, h('span', { class: 'mute small', style: 'margin-left:auto' }, 'Set status:'), statusSel,
             btn('Send', async () => { if (!replyBox.value.trim()) return toast('Write something first', true); await run(() => rpc('staff_ticket_reply', { p_id: tid, p_body: replyBox.value, p_internal: internal, p_status: statusSel.value || null }), internal ? 'Note added' : 'Reply sent'); route(); }, 'pri'))),
           t.other_tickets.length ? box('📁 Other tickets from this player', table(['ID', 'Subject', 'Status'], t.other_tickets.map((o) => h('tr', {}, h('td', {}, h('a', { onclick: () => go('#/ticket/' + o.id) }, o.code)), h('td', {}, o.subject), h('td', {}, st(o.status)))))) : null),
         h('div', { class: 'stack' },
           box(`👤 ${t.player}`, h('div', { class: 'small' }, `Joined ${fmt(t.player_info.created_at)} · ${t.player_info.coins} coins · ${t.player_info.warnings} warning(s) · ${t.player_info.restrictions} active restriction(s) · ${t.player_info.tickets} ticket(s)`)),
+          tagsBox,
           h('div', { class: 'box qa' }, h('div', { class: 'bt' }, '⚡ Quick actions'), h('div', { class: 'bb' },
             groups.map(([g, items]) => { const vis = items.filter((i) => i[0]); return vis.length ? h('div', { class: 'grp' }, h('b', {}, g), vis.map(([, l, f]) => btn(l, f, l === 'Resolve ticket' ? 'ok' : ''))) : null; }),
             h('div', { class: 'small mute' }, '🔑 = sensitive: needs a reason and is written to the audit log.'))),
@@ -233,7 +259,18 @@
     layout('reports', reportMenu(''), [
       ...page([h('a', { onclick: () => go('#/reports') }, 'Reports'), ' » ', r.category.replace(/_/g, ' '), ' » ', r.code], `Report ${r.code}: ${r.reported_name} – ${r.category.replace(/_/g, ' ')}`, tag(r.severity.toUpperCase(), SEV[r.severity]),
         r.due_at && !['resolved', 'dismissed'].includes(r.status) ? tag((new Date(r.due_at) < new Date() ? 'Overdue since ' : 'Due ') + fmt(r.due_at), 't-yel') : null,
-        h('span', { style: 'margin-left:auto', class: 'mute' }, 'Assigned to:'), assignSel, btn('Save', () => setStatus(r.status === 'new' ? 'open' : r.status))),
+        h('span', { style: 'margin-left:auto', class: 'mute' }, 'Assigned to:'), assignSel, btn('Save', () => setStatus(r.status === 'new' ? 'open' : r.status)),
+        can('reports.act') && r.assigned_to !== ME.user_id ? btn('Assign to me', async () => { await run(() => rpc('staff_report_claim', { p_id: r.id }), 'Assigned to you'); route(); }) : null,
+        can('reports.act') ? btn(r.case_id ? 'Open case' : '+ Add to case', async () => {
+          if (r.case_id) return go('#/case/' + r.case_id);
+          const list = await rpc('staff_cases');
+          const a = await ask('Add to case', [{ name: 'c', label: 'Case', type: 'select', options: [['new', '➕ New case'], ...list.filter((c) => c.status !== 'closed').map((c) => [String(c.id), `${c.code} ${c.title}`])] }, { name: 't', label: 'Title (for a new case)', value: `${r.reported_name} – ${r.category}` }], 'Add');
+          if (!a) return;
+          const id = a.c === 'new' ? await run(() => rpc('staff_case_create', { p_title: a.t || r.code, p_summary: r.details || '', p_kind: 'report', p_ref: r.code })) : Number(a.c);
+          if (a.c !== 'new') await run(() => rpc('staff_case_link', { p_id: id, p_kind: 'report', p_ref: r.code }));
+          await run(() => rpc('staff_case_link', { p_id: id, p_kind: 'player', p_ref: r.reported_name }));
+          go('#/case/' + id);
+        }) : null),
       steps,
       h('div', { class: 'cols' }, h('div', { class: 'stack' },
         box(['⚠ Why this is ', r.severity, ' severity ', tag('reasons shown, no hidden score', 't-gry')],
@@ -241,8 +278,13 @@
           h('div', { class: 'why' }, r.severity_reasons.length ? r.severity_reasons.map((x) => tag(x, 't-yel')) : tag('No extra risk signals', 't-gry'))),
         box('📎 Evidence', h('div', { style: 'display:grid;grid-template-columns:1.3fr 1fr;gap:10px' },
           h('div', {}, h('div', { class: 'small mute', style: 'margin-bottom:4px' }, `Room ${r.room_id || '—'} · messages around the report · reported lines highlighted`),
-            chat.length ? table(['Time', 'Player', 'Message'], chat.map((m) => h('tr', { class: m.reported ? 'hl' : '' }, h('td', {}, new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })), h('td', {}, m.user_id === r.reported ? h('b', {}, m.user) : m.user), h('td', { class: 'wrapcell' }, m.body))))
-              : h('div', { class: 'mute' }, 'No chat attached.')),
+            chat.length ? table(['Time', 'Player', 'Message', ''], chat.map((m) => h('tr', { class: m.reported ? 'hl' : '' }, h('td', {}, new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })), h('td', {}, m.user_id === r.reported ? h('b', {}, m.user) : m.user), h('td', { class: 'wrapcell' }, m.body),
+              h('td', {}, m.user_id === r.reported && can('mod.warn') ? h('a', { class: 'small', onclick: async () => { const a = await ask('Hide this message from chat', [{ name: 'why', label: 'Reason', type: 'textarea', required: true }], 'Hide', true); if (a) await run(() => rpc('staff_hide_message', { p_msg: m.id, p_reason: a.why, p_report: r.id }), 'Message hidden'); } }, 'hide') : null))))
+              : h('div', { class: 'mute' }, 'No chat attached.'),
+            r.room_id ? h('div', { style: 'margin-top:6px' }, btn('Load more chat (±10 min)', async () => { const more = await run(() => rpc('staff_chat_context', { p_room: r.room_id, p_at: chat[0]?.at || r.created_at, p_minutes: 10 }));
+              const d = h('div', { class: 'dlg', onclick: (e) => { if (e.target === d) d.remove(); } }, h('div', { class: 'box', style: 'width:720px;max-height:80vh;overflow:auto' }, h('div', { class: 'bt' }, `Room ${r.room_id} chat around the report`), h('div', { class: 'bb' },
+                table(['Time', 'Player', 'Message'], more.map((m) => h('tr', { class: m.user === r.reported_name ? 'hl' : '' }, h('td', {}, fmt(m.at)), h('td', {}, m.user), h('td', { class: 'wrapcell' }, m.body + (m.status === 'hidden' ? ' (hidden)' : ''))))), btn('Close', () => d.remove()))));
+              document.body.append(d); })) : null),
           h('div', {}, h('div', { class: 'small mute', style: 'margin-bottom:4px' }, tr ? `Trade record ${tr.code}` : 'No trade attached'),
             tr ? [table(['Player', 'Gave'], [h('tr', {}, h('td', {}, tr.a_name), h('td', {}, tr.items.filter((i) => i.from === tr.a).map((i) => i.name).join(', ') || 'Nothing', tr.a_coins ? ` + ${tr.a_coins} coins` : '')),
               h('tr', {}, h('td', {}, tr.b_name), h('td', {}, tr.items.filter((i) => i.from === tr.b).map((i) => i.name).join(', ') || 'Nothing', tr.b_coins ? ` + ${tr.b_coins} coins` : ''))]),
@@ -355,11 +397,126 @@
       box('🔎 Filter', h('div', { class: 'row2' }, act, tgt, btn('Apply', load, 'pri'))), box('📜 Entries', out)]);
     load();
   }
+  // ================= Phase 5 pages =================
+  const sel = (opts, val) => h('select', { class: 'fieldx', style: 'width:auto' }, opts.map(([v, l]) => h('option', { value: v, selected: v === val }, l)));
+  async function cases() {
+    layout('cases', null, loading());
+    const list = await rpc('staff_cases');
+    layout('cases', null, [...page('Moderation » Cases', 'Investigation cases', can('reports.act') ? h('span', { style: 'margin-left:auto' }, btn('+ New case', async () => { const a = await ask('New case', [{ name: 'title', label: 'Title', required: true }, { name: 'summary', label: 'Summary', type: 'textarea' }], 'Create'); if (a) go('#/case/' + await run(() => rpc('staff_case_create', { p_title: a.title, p_summary: a.summary }))); }, 'pri')) : null),
+      box('📁 Cases', list.length ? table(['ID', 'Title', 'Status', 'Priority', 'Links', 'Assigned', 'Updated'], list.map((c) => h('tr', { style: 'cursor:pointer', onclick: () => go('#/case/' + c.id) }, h('td', {}, h('a', {}, c.code)), h('td', {}, c.title), h('td', {}, st(c.status)), h('td', {}, tag(c.priority, PRI[c.priority])), h('td', {}, c.links), h('td', {}, c.assigned), h('td', {}, fmt(c.updated_at))))) : h('div', { class: 'mute' }, 'No cases yet. Open a report and choose "Add to case".'))]);
+  }
+  async function caseView(id) {
+    layout('cases', null, loading());
+    const c = await rpc('staff_case', { p_id: Number(id) });
+    const findings = h('textarea', { class: 'fieldx', rows: 5 }); findings.value = c.findings;
+    const status = sel([['open', 'Open'], ['investigating', 'Investigating'], ['escalated', 'Escalated'], ['closed', 'Closed']], c.status);
+    const pri = sel(['low', 'normal', 'high', 'urgent'].map((x) => [x, x]), c.priority);
+    const linkTo = (l) => l.kind === 'report' ? () => rpc('staff_search', { p_q: l.ref }).then((r) => r[0] && go('#/report/' + r[0].id)) : l.kind === 'player' ? () => rpc('staff_search', { p_q: l.ref }).then((r) => r[0] && go('#/user/' + r[0].id)) : l.kind === 'trade' ? () => go('#/trade/' + l.ref) : l.kind === 'ticket' ? () => rpc('staff_search', { p_q: l.ref }).then((r) => r[0] && go('#/ticket/' + r[0].id)) : () => go('#/item/' + l.ref.replace(/\D/g, ''));
+    layout('cases', null, [...page([h('a', { onclick: () => go('#/cases') }, 'Cases'), ' » ', c.code], `${c.code}: ${c.title}`, st(c.status), tag(c.priority, PRI[c.priority])),
+      h('div', { class: 'cols' }, h('div', { class: 'stack' },
+        box('📝 Summary', h('div', { class: 'wrapcell' }, c.summary || '—')),
+        box('🔗 Linked records', c.links.length ? table(['Type', 'Ref', 'Note', 'Added'], c.links.map((l) => h('tr', {}, h('td', {}, l.kind), h('td', {}, h('a', { onclick: linkTo(l) }, l.ref)), h('td', {}, l.note || ''), h('td', {}, `${l.by} · ${fmt(l.at)}`)))) : h('div', { class: 'mute' }, 'Nothing linked yet.'),
+          can('reports.act') ? h('div', { style: 'margin-top:6px' }, btn('+ Link record', async () => { const a = await ask('Link a record', [{ name: 'kind', label: 'Type', type: 'select', options: [['report', 'Report (R-…)'], ['player', 'Player (username)'], ['trade', 'Trade (TR-…)'], ['ticket', 'Ticket (T-…)'], ['item', 'Item (IT-…)']] }, { name: 'ref', label: 'ID or username', required: true }, { name: 'note', label: 'Note' }], 'Link'); if (a) { await run(() => rpc('staff_case_link', { p_id: c.id, p_kind: a.kind, p_ref: a.ref, p_note: a.note || null }), 'Linked'); route(); } })) : null),
+        box('🕑 Timeline', c.timeline.length ? table(['When', 'Who', 'What'], c.timeline.map((t) => h('tr', {}, h('td', {}, fmt(t.at)), h('td', {}, t.who), h('td', {}, `${t.action}: ${t.reason || ''}`)))) : h('div', { class: 'mute' }, 'No activity yet.'))),
+      h('div', { class: 'stack' }, box('🔎 Findings & status', findings, h('div', { class: 'row2', style: 'margin-top:6px' }, status, pri, can('reports.act') ? btn('Save', async () => {
+        let resolution = null; if (status.value === 'closed') { const a = await ask('Close case', [{ name: 'r', label: 'Resolution', type: 'textarea', required: true }], 'Close'); if (!a) return; resolution = a.r; }
+        await run(() => rpc('staff_case_update', { p_id: c.id, p_status: status.value, p_priority: pri.value, p_findings: findings.value, p_resolution: resolution }), 'Saved'); route(); }, 'pri') : null),
+        c.resolution ? h('div', { style: 'margin-top:6px' }, h('b', {}, 'Resolution: '), c.resolution) : null)))]);
+  }
+  async function appeals(view = 'open') {
+    layout('appeals', menu('⚖ Appeals', [['open', 'Waiting for review', null, '#/appeals/open'], ['closed', 'Decided', null, '#/appeals/closed']], view), loading());
+    const list = await rpc('staff_appeals', { p_view: view });
+    layout('appeals', menu('⚖ Appeals', [['open', 'Waiting for review', null, '#/appeals/open'], ['closed', 'Decided', null, '#/appeals/closed']], view), [...page('Moderation » Appeals', 'Appeals'),
+      h('div', { class: 'small mute' }, 'The staff member who took the action cannot decide its appeal. The original decision is kept; every change is audited.'),
+      box('⚖ Appeals', list.length ? table(['ID', 'Player', 'Action', 'Original staff', 'Status', 'Filed'], list.map((a) => h('tr', { style: 'cursor:pointer', onclick: () => go('#/appeal/' + a.id) }, h('td', {}, h('a', {}, a.code)), h('td', {}, a.player), h('td', {}, `${a.action} ${a.kind.replace(/_/g, ' ')}`), h('td', {}, a.by), h('td', {}, st(a.status)), h('td', {}, fmt(a.at))))) : h('div', { class: 'mute' }, 'Nothing here.'))]);
+  }
+  async function appealView(id) {
+    layout('appeals', null, loading());
+    const a = await rpc('staff_appeal', { p_id: Number(id) }); const x = a.action;
+    const note = h('textarea', { class: 'fieldx', rows: 3, placeholder: 'Decision note (sent to the player)' });
+    const hrs = h('input', { type: 'number', class: 'fieldx', style: 'width:80px', placeholder: 'hours' });
+    const decide = async (d) => { await run(() => rpc('staff_appeal_decide', { p_id: a.id, p_decision: d, p_note: note.value, p_new_hours: d === 'reduced' ? Number(hrs.value) : null }), 'Decision saved'); route(); };
+    const open = ['pending', 'info_requested', 'escalated'].includes(a.status);
+    layout('appeals', null, [...page([h('a', { onclick: () => go('#/appeals') }, 'Appeals'), ' » ', a.code], `Appeal ${a.code} from ${a.player}`, st(a.status)),
+      h('div', { class: 'cols' }, h('div', { class: 'stack' },
+        box('💬 Player\'s appeal', h('div', { class: 'wrapcell' }, a.body), h('div', { class: 'small mute' }, fmt(a.created_at))),
+        box('🔨 Original decision (unchanged)', table(['Action', 'Reason', 'Policy', 'By', 'When', 'Ends'], [h('tr', {}, h('td', {}, `${x.code} ${x.kind.replace(/_/g, ' ')}${x.hours ? ' ' + x.hours + 'h' : ''}`), h('td', { class: 'wrapcell' }, x.reason), h('td', {}, x.policy || '—'), h('td', {}, x.by), h('td', {}, fmt(x.at)), h('td', {}, fmt(x.ends_at)))]),
+          x.report_id ? h('div', { style: 'margin-top:6px' }, h('a', { onclick: () => go('#/report/' + x.report_id) }, `Open the original report ${x.report_code} and its evidence →`)) : null),
+        box('📚 Previous appeals by this player', a.previous.length ? table(['ID', 'Status', 'When'], a.previous.map((p) => h('tr', {}, h('td', {}, p.code), h('td', {}, st(p.status)), h('td', {}, fmt(p.at))))) : h('div', { class: 'mute' }, 'None.'))),
+      h('div', { class: 'stack' }, open && can('appeals.review') ? box('⚖ Decide', note, h('div', { class: 'row2', style: 'margin-top:6px' },
+        btn('Uphold', () => decide('upheld')), h('span', {}, btn('Reduce to', () => decide('reduced')), ' ', hrs), btn('Reverse', () => decide('reversed'), 'ok'), btn('Ask for info', () => decide('info_requested')), btn('Escalate', () => decide('escalated'), 'dan')))
+        : box('✔ Decision', h('div', {}, st(a.status), ` by ${a.reviewer_name} · ${fmt(a.decided_at)}`), h('div', { class: 'wrapcell' }, a.decision_note || ''))))]);
+  }
+  async function events() {
+    layout('events', null, loading());
+    const d = await rpc('staff_events');
+    const local = (t) => t ? new Date(new Date(t).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+    const edit = async (e) => {
+      const a = await ask(e ? 'Edit event' : 'New event', [{ name: 'name', label: 'Name', required: true, value: e?.name }, { name: 'desc', label: 'Description', type: 'textarea', value: e?.description },
+        { name: 'room', label: 'Room (players must be there to claim)', type: 'select', options: [['', 'Anywhere'], ...d.rooms.map((r) => [r.id, r.name])], value: e?.room_id ?? '' },
+        { name: 'start', label: 'Starts', type: 'datetime-local', required: true, value: local(e?.starts_at) }, { name: 'end', label: 'Ends', type: 'datetime-local', required: true, value: local(e?.ends_at) },
+        { name: 'item', label: 'Reward item', type: 'select', options: [['', 'None'], ...d.items.map((i) => [i.id, i.name])], value: e?.reward_item ?? '' },
+        { name: 'coins', label: 'Reward coins (0–5000)', type: 'number', value: e?.reward_coins ?? 100 }, { name: 'pub', label: 'Published', type: 'select', options: [['false', 'Draft (hidden)'], ['true', 'Published']], value: String(e?.published ?? false) }], 'Save');
+      if (!a) return;
+      await run(() => rpc('staff_event_save', { p_id: e?.id ?? null, p_name: a.name, p_desc: a.desc, p_room: a.room, p_start: new Date(a.start).toISOString(), p_end: new Date(a.end).toISOString(), p_item: a.item, p_coins: Number(a.coins) || 0, p_published: a.pub === 'true' }), 'Event saved'); route();
+    };
+    const now = Date.now();
+    layout('events', null, [...page('Live ops', 'Events', can('events.manage') ? h('span', { style: 'margin-left:auto' }, btn('+ New event', () => edit(null), 'pri')) : null),
+      box('📅 Calendar', d.events.length ? table(['Event', 'When', 'Room', 'Reward', 'State', 'Claims', ''], d.events.map((e) => h('tr', {}, h('td', {}, h('b', {}, e.name), h('div', { class: 'small mute' }, e.description)), h('td', {}, `${fmt(e.starts_at)} → ${fmt(e.ends_at)}`), h('td', {}, e.room_id || 'Anywhere'),
+        h('td', {}, [e.reward_coins ? e.reward_coins + ' coins' : '', e.reward_item || ''].filter(Boolean).join(' + ') || '—'),
+        h('td', {}, !e.published ? tag('draft', 't-gry') : now < new Date(e.starts_at) ? tag('scheduled', 't-blu') : now > new Date(e.ends_at) ? tag('ended', 't-gry') : tag('LIVE', 't-grn')), h('td', {}, e.claims), h('td', {}, can('events.manage') ? btn('Edit', () => edit(e)) : null)))) : h('div', { class: 'mute' }, 'No events yet.'))]);
+  }
+  async function analytics(days = 14) {
+    layout('analytics', null, loading());
+    const a = await rpc('staff_analytics', { p_days: Number(days) });
+    const max = (k) => Math.max(1, ...a.daily.map((d) => d[k]));
+    const bars = (k, color) => h('div', { style: 'display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:1px solid #9FB1C9' }, a.daily.map((d) => h('div', { title: `${d.day}: ${d[k]}`, style: `flex:1;background:${color};height:${Math.round((d[k] / max(k)) * 86) + 2}px` })));
+    const chart = (title, k, color) => box(`📈 ${title} · total ${a.daily.reduce((s, d) => s + d[k], 0)}`, bars(k, color), h('div', { class: 'small mute', style: 'display:flex;justify-content:space-between' }, h('span', {}, a.from), h('span', {}, a.to)));
+    const kv = (title, obj) => box(title, Object.keys(obj || {}).length ? table(['Name', 'Count'], Object.entries(obj).sort((x, y) => y[1] - x[1]).map(([k, v]) => h('tr', {}, h('td', {}, k.replace(/_/g, ' ')), h('td', {}, v)))) : h('div', { class: 'mute' }, 'No data in this range.'));
+    const range = sel([['7', 'Last 7 days'], ['14', 'Last 14 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']], String(days)); range.onchange = () => go('#/analytics/' + range.value);
+    layout('analytics', null, [...page('Reports', 'Analytics', h('span', { style: 'margin-left:auto' }, range)), h('div', { class: 'small mute' }, `Real database numbers from ${a.from} to ${a.to}. "Active" = chatted, earned/spent coins or played a minigame that day.`),
+      h('div', { style: 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px' }, chart('Daily active players', 'active', '#3F7CC0'), chart('New players', 'signups', '#3D9233'), chart('Minigames played', 'games', '#8B5CF6'),
+        chart('Coins created', 'coins_in', '#E0A12B'), chart('Coins spent', 'coins_out', '#C0372E'), chart('Trades completed', 'trades', '#14B8A6'),
+        chart('Reports received', 'reports', '#D23B2F'), chart('Reports closed', 'reports_closed', '#2C6E24'), chart('Tickets opened', 'tickets', '#1A55A8')),
+      h('div', { style: 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px' },
+        box('🛟 Support', table(['Measure', 'Value'], [['Avg first reply', (a.support.avg_first_reply_h ?? '—') + ' h'], ['Avg time to resolve', (a.support.avg_resolve_h ?? '—') + ' h'], ['Satisfaction (1–5)', a.support.csat ?? '—'], ['Player follow-ups', a.support.reopened]].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))),
+        box('⚖ Appeals', table(['Measure', 'Value'], [['Submitted', a.appeals.submitted], ['Overturned or reduced', a.appeals.overturned]].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))),
+        box('🪙 Economy now', table(['Measure', 'Value'], [['Coins held by players', a.economy.total_coins ?? 0], ['Items in circulation', a.economy.items_in_circulation]].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v))))),
+        kv('✉ Ticket categories', a.ticket_categories), kv('⚑ Report categories', a.report_categories), kv('🔨 Moderation actions', a.action_kinds),
+        kv('🪙 Where coins come from', a.coin_sources), kv('🗺 Busiest rooms (chat)', a.popular_rooms), kv('💎 Items by rarity', a.economy.rarity))]);
+  }
+  async function aiPage() {
+    layout('ai', null, loading());
+    const [cfg, log] = await Promise.all([rpc('staff_ai_settings'), rpc('staff_ai_log')]);
+    const en = sel([['true', 'On'], ['false', 'Off (emergency switch)']], String(cfg.enabled));
+    const model = h('input', { class: 'fieldx', value: cfg.model }); const mt = h('input', { class: 'fieldx', type: 'number', value: cfg.max_tokens, style: 'width:90px' });
+    layout('ai', null, [...page('Admin', 'AI support assistant'),
+      box('⚙ Settings', h('div', { class: 'small', style: 'margin-bottom:6px' }, 'The assistant only suggests: summaries, priority, missing info, quick actions and a draft reply. A human always presses the buttons. The OpenRouter key lives in Supabase (Edge Functions → Secrets → OPENROUTER_API_KEY), never in this site.'),
+        table(['Setting', 'Value'], [h('tr', {}, h('td', {}, 'Assistant'), h('td', {}, en)), h('tr', {}, h('td', {}, 'Model (OpenRouter id)'), h('td', {}, model)), h('tr', {}, h('td', {}, 'Max reply tokens'), h('td', {}, mt))]),
+        h('div', { style: 'margin-top:6px' }, btn('Save', async () => { await run(() => rpc('staff_ai_settings_save', { p: { enabled: en.value === 'true', model: model.value.trim(), max_tokens: Number(mt.value) } }), 'Saved'); route(); }, 'pri'))),
+      box('📜 AI action log (last 100)', log.length ? table(['When', 'Staff', 'Ticket', 'Tool', 'Records read', 'Model', 'Approval', 'Outcome'], log.map((l) => h('tr', {}, h('td', {}, fmt(l.at)), h('td', {}, l.who), h('td', {}, l.ticket || '—'), h('td', {}, l.tool), h('td', {}, (l.records || []).join(', ')), h('td', {}, l.model), h('td', {}, l.approval), h('td', {}, l.outcome)))) : h('div', { class: 'mute' }, 'Not used yet.'))]);
+  }
   async function roles() {
-    const r = await rpc('staff_roster');
-    layout('roles', null, [...page('Admin', 'Roles and permissions'), h('div', { class: 'small mute' }, 'Read-only for now. Editing roles from the panel arrives in Phase 5.'),
-      box('🔑 Permission matrix', table(['Permission', ...r.roles.map((x) => x.name)], r.permissions.map((p) => h('tr', {}, h('td', { title: p.description }, p.id), r.roles.map((x) => h('td', { style: 'text-align:center' }, x.perms.includes(p.id) ? '✔' : '')))))),
-      box('👥 Staff', table(['Name', 'Role', 'Active'], r.staff.map((s) => h('tr', {}, h('td', {}, s.name), h('td', {}, s.role), h('td', {}, s.active ? 'yes' : 'no')))))]);
+    const [r, grants] = await Promise.all([rpc('staff_roster'), rpc('staff_temp_grants')]);
+    const edit = can('staff.manage');
+    const myRank = r.roles.find((x) => x.id === ME.role)?.rank ?? 0;
+    const cell = (role, p) => {
+      const on = role.perms.includes(p.id);
+      if (!edit || role.id === 'owner' || role.rank >= myRank) return h('td', { style: 'text-align:center' }, on ? '✔' : '');
+      const cb = h('input', { type: 'checkbox', checked: on, onchange: async () => { try { await run(() => rpc('staff_set_role_perm', { p_role: role.id, p_perm: p.id, p_on: cb.checked }), 'Saved'); } catch { cb.checked = !cb.checked; } } });
+      return h('td', { style: 'text-align:center' }, cb);
+    };
+    layout('roles', null, [...page('Admin', 'Roles and permissions'), h('div', { class: 'small mute' }, edit ? 'Tick boxes to change a role. You can only edit roles below your own and only hand out permissions you have. Every change is audited.' : 'Read-only: you need the "staff.manage" permission to edit.'),
+      box('🔑 Permission matrix', table(['Permission', ...r.roles.map((x) => x.name)], r.permissions.map((p) => h('tr', {}, h('td', { title: p.description }, p.id, h('div', { class: 'small mute' }, p.description)), r.roles.map((x) => cell(x, p)))))),
+      h('div', { class: 'cols', style: 'grid-template-columns:1fr 1fr' },
+        box('👥 Staff members', table(['Name', 'Role', 'Active', ''], r.staff.map((s) => h('tr', {}, h('td', {}, s.name), h('td', {}, s.role), h('td', {}, s.active ? 'yes' : 'no'), h('td', {}, edit && s.user_id !== ME.user_id ? btn('Edit', () => member(s)) : null)))),
+          edit ? h('div', { style: 'margin-top:6px' }, btn('+ Add staff member', () => member(null), 'pri')) : null),
+        box('⏳ Temporary permissions', grants.length ? table(['Who', 'Permission', 'Expires', 'By', 'Why'], grants.map((g) => h('tr', {}, h('td', {}, g.who), h('td', {}, g.perm), h('td', {}, fmt(g.expires_at)), h('td', {}, g.by), h('td', {}, g.reason)))) : h('div', { class: 'mute' }, 'None active.'),
+          edit ? h('div', { style: 'margin-top:6px' }, btn('+ Grant for a few hours', async () => { const a = await ask('Temporary permission', [{ name: 'u', label: 'Staff username', required: true }, { name: 'p', label: 'Permission', type: 'select', options: r.permissions.filter((p) => ME.perms.includes(p.id)).map((p) => [p.id, p.id]) }, { name: 'hrs', label: 'Hours (1–168)', type: 'number', value: 24, required: true }, { name: 'why', label: 'Reason', type: 'textarea', required: true }], 'Grant'); if (a) { await run(() => rpc('staff_temp_grant', { p_username: a.u, p_perm: a.p, p_hours: Number(a.hrs), p_reason: a.why }), 'Granted'); route(); } })) : null))]);
+    async function member(s) {
+      const a = await ask(s ? `Edit ${s.name}` : 'Add staff member', [{ name: 'u', label: 'Their Pip username', required: true, value: s ? '' : '' }, { name: 'd', label: 'Display name shown to players', value: s?.name }, { name: 'role', label: 'Role', type: 'select', options: r.roles.filter((x) => x.rank < myRank).map((x) => [x.id, x.name]), value: s?.role }, { name: 'active', label: 'Active', type: 'select', options: [['true', 'Active'], ['false', 'Deactivated']], value: String(s?.active ?? true) }], 'Save');
+      if (a) { await run(() => rpc('staff_upsert_member', { p_username: a.u, p_role: a.role, p_display: a.d, p_active: a.active === 'true' }), 'Saved'); route(); }
+    }
   }
 
   // ---------- router
@@ -380,6 +537,13 @@
         case 'item': return await item(p2);
         case 'audit': return await audit();
         case 'roles': return await roles();
+        case 'cases': return await cases();
+        case 'case': return await caseView(p2);
+        case 'appeals': return await appeals(p2 || 'open');
+        case 'appeal': return await appealView(p2);
+        case 'events': return await events();
+        case 'analytics': return await analytics(p2 || 14);
+        case 'ai': return await aiPage();
         default: return await dashboard();
       }
     } catch (e) { layout(p1, null, box('✖ Error', h('div', {}, e.message))); }

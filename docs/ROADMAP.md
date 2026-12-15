@@ -3,4 +3,4 @@
 - [x] Phase 2 — economy (ledger, daily reward), shop, inventory, two-party trading
 - [x] Phase 3 — minigames (Ice Fishing, Sled Race), leaderboards, friends, blocking
 - [x] Phase 4 — in-game reports + tickets, staff website (tickets + quick actions, reports, moderation actions, audit log)
-- [ ] Phase 5 — roles/permissions editor, appeals, cases, AI support agent, events, analytics
+- [x] Phase 5 — roles editor + temp grants, appeals (independent review), cases, events, analytics, AI support assistant (Edge Function `support-ai`, suggestions only), bug error logs, saved replies, tags, ticket merge, report claim/case/hide message/more chat

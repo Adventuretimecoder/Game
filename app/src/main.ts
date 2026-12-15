@@ -1,3 +1,4 @@
+import './errlog';
 import './styles.css';
 import { sb } from './supabase';
 import { store } from './state';

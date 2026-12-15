@@ -5,6 +5,7 @@ import { cardActions } from './phase2';
 import { h, modal, toast, errMsg } from './ui/dom';
 import { rpc, sb } from './supabase';
 import { store } from './state';
+import { errlog, deviceInfo } from './errlog';
 
 const REASONS: [string, string][] = [['bullying', '😠 Mean or bullying'], ['scam', '⇄ Unfair trade or scam'], ['spam', '📢 Spam'], ['name', '🏷 Bad name'],
   ['room', '🏠 Room or outfit'], ['cheating', '🎮 Cheating'], ['personal_info', '💬 Asking for personal info'], ['other', '… Something else']];
@@ -66,7 +67,7 @@ async function openHelp(tab = 'tickets', openId?: number) {
   const body = h('div', { style: { width: 'min(820px, 92vw)', minHeight: '300px' } });
   modal(body);
   const draw = async () => {
-    const tabs = h('div', { class: 'tabs' }, ...[['tickets', 'My tickets'], ['new', '＋ New ticket'], ['reports', 'My reports'], ['rules', 'Rules']].map(([k, l]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; openId = undefined; draw(); } }, l)));
+    const tabs = h('div', { class: 'tabs' }, ...[['tickets', 'My tickets'], ['new', '＋ New ticket'], ['bug', '🐞 Report a bug'], ['reports', 'My reports'], ['actions', 'My actions & appeals'], ['rules', 'Rules']].map(([k, l]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; openId = undefined; draw(); } }, l)));
     body.replaceChildren(h('h2', {}, 'Help center'), tabs, h('div', { class: 'hint' }, 'Loading…'));
     let content: HTMLElement;
     try {
@@ -75,7 +76,8 @@ async function openHelp(tab = 'tickets', openId?: number) {
         const list = await rpc<any[]>('get_my_tickets');
         content = list.length ? h('div', {}, ...list.map((t) => h('div', { class: 'row', style: { justifyContent: 'space-between', padding: '10px 12px', margin: '6px 0', borderRadius: '12px', background: '#F1F6FB', cursor: 'pointer' }, onclick: () => { openId = t.id; draw(); } },
           h('span', {}, h('span', { class: 'hint' }, t.code + ' · '), h('b', {}, t.subject)), chip(t.status)))) : h('p', { class: 'hint' }, 'No tickets yet. Tap "New ticket" if you need help.');
-      } else if (tab === 'new') content = newTicket((id) => { tab = 'tickets'; openId = id; draw(); });
+      } else if (tab === 'new' || tab === 'bug') { content = newTicket((id) => { tab = 'tickets'; openId = id; draw(); }); if (tab === 'bug') { const sel = content.querySelector('select') as HTMLSelectElement; sel.value = 'bug'; sel.dispatchEvent(new Event('change')); } }
+      else if (tab === 'actions') content = await actionsView(() => draw());
       else if (tab === 'reports') {
         const list = await rpc<any[]>('get_my_reports');
         content = h('div', {}, ...(list.length ? list.map((r) => h('div', { class: 'row', style: { justifyContent: 'space-between', padding: '10px 12px', margin: '6px 0', borderRadius: '12px', background: '#F1F6FB' } },
@@ -97,13 +99,18 @@ function newTicket(done: (id: number) => void) {
   const text = h('textarea', { class: 'field', rows: 4, placeholder: 'Describe what happened. Include times and names if you can.', maxLength: 4000, style: { resize: 'vertical' } });
   const refs = h('input', { class: 'field', placeholder: 'Trade, report or item ID (optional) e.g. TR-58213' });
   const err = h('div', { class: 'err' });
-  return h('div', { class: 'form', style: { width: '100%' } }, cat, subject, text, refs, err,
+  const attach = h('input', { type: 'checkbox', checked: true });
+  const logRow = h('label', { class: 'row hint', style: { gap: '8px', display: 'none' } }, attach, `Attach my error log (${errlog.length} entries) and device info — helps us fix bugs faster`);
+  const showLog = () => { logRow.style.display = ['bug', 'technical'].includes(cat.value) ? '' : 'none'; };
+  cat.addEventListener('change', showLog);
+  return h('div', { class: 'form', style: { width: '100%' } }, cat, subject, text, refs, logRow, err,
     h('div', {}, h('button', { class: 'btn y', onclick: async () => {
       if (subject.value.trim().length < 3 || !text.value.trim()) { err.textContent = 'Add a summary and a description.'; return; }
       const r = refs.value.trim().toUpperCase();
       try {
         const code = await rpc<string>('create_ticket', { p_category: cat.value, p_subject: subject.value, p_body: text.value,
-          p_trade: r.startsWith('TR-') ? r : null, p_report: r.startsWith('R-') ? r : null, p_item: r.startsWith('IT-') ? r : null });
+          p_trade: r.startsWith('TR-') ? r : null, p_report: r.startsWith('R-') ? r : null, p_item: r.startsWith('IT-') ? r : null,
+          p_log: ['bug', 'technical'].includes(cat.value) && attach.checked ? errlog.slice(-60) : null, p_device: ['bug', 'technical'].includes(cat.value) && attach.checked ? deviceInfo(store.room) : null });
         toast(`Ticket ${code} sent!`);
         const list = await rpc<any[]>('get_my_tickets'); done(list.find((t) => t.code === code)?.id);
       } catch (e) { err.textContent = errMsg(e); }
@@ -122,7 +129,8 @@ async function ticketView(id: number, back: () => void) {
       h('div', { style: { maxWidth: '75%', padding: '8px 12px', borderRadius: '14px', fontWeight: '700', background: m.mine ? '#3B82F6' : '#fff', color: m.mine ? '#fff' : '#1E3A5F', border: m.mine ? '0' : '2px solid #D6E4F0', whiteSpace: 'pre-wrap' } }, m.body)))),
     t.status !== 'closed' ? h('div', { class: 'row' }, reply, h('button', { class: 'btn y', onclick: send }, 'Send')) : h('p', { class: 'hint' }, 'This ticket is closed.'),
     h('div', { class: 'row', style: { marginTop: '8px' } }, h('button', { class: 'btn', onclick: () => { (back as any)(); } }, '← All tickets'),
-      t.status === 'resolved' ? h('button', { class: 'btn', onclick: async () => { await rpc('close_my_ticket', { p_id: id, p_rating: 5 }); back(); } }, '👍 Close ticket') : null));
+      t.status === 'resolved' ? h('span', { class: 'row', style: { gap: '4px' } }, h('span', { class: 'hint' }, 'Rate our help & close:'),
+        ...[1, 2, 3, 4, 5].map((n) => h('button', { class: 'btn', style: { padding: '4px 8px' }, title: `${n} star${n > 1 ? 's' : ''}`, onclick: async () => { await rpc('close_my_ticket', { p_id: id, p_rating: n }); toast('Thanks for the feedback!'); back(); } }, '⭐' + n))) : null));
 }
 
 // ---------- notifications
@@ -145,3 +153,21 @@ features.topButtons.push((g: Game) => {
   });
   return b;
 });
+
+async function actionsView(redraw: () => void) {
+  const list = await rpc<any[]>('get_my_actions');
+  if (!list.length) return h('p', { class: 'hint' }, 'You have no warnings or restrictions. Keep being awesome! ⭐');
+  const name: Record<string, string> = { warn: 'Warning', chat_restrict: 'Chat paused', trade_restrict: 'Trading paused', room_restrict: 'Rooms paused', suspend: 'Suspension', perm_suspend: 'Permanent suspension', remove_content: 'Message removed' };
+  return h('div', {}, ...list.map((a) => h('div', { style: { padding: '10px 12px', margin: '6px 0', borderRadius: '12px', background: '#F1F6FB' } },
+    h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('b', {}, `${name[a.kind] ?? a.kind} · ${a.code}`), a.reversed ? chip('closed') : a.appeal ? chip(a.appeal.status === 'pending' ? 'reviewing' : a.appeal.status === 'reversed' ? 'action_taken' : 'waiting_player') : null),
+    h('div', { style: { fontWeight: '700', fontSize: '14px' } }, `${a.policy ? a.policy + ': ' : ''}${a.reason}${a.hours ? ` (${a.hours}h)` : ''}`),
+    h('div', { class: 'hint', style: { fontSize: '12px' } }, new Date(a.at).toLocaleString()),
+    a.appeal ? h('div', { class: 'hint' }, `Appeal ${a.appeal.code}: ${a.appeal.status.replace('_', ' ')}${a.appeal.note ? ' — ' + a.appeal.note : ''}`)
+      : a.reversed ? null : h('button', { class: 'btn', style: { marginTop: '6px', padding: '4px 12px' }, onclick: () => appeal(a.code, redraw) }, 'Appeal this'))));
+}
+function appeal(code: string, redraw: () => void) {
+  const t = h('textarea', { class: 'field', rows: 4, maxLength: 2000, placeholder: 'Explain politely why you think this was a mistake (at least 10 characters).' });
+  const err = h('div', { class: 'err' });
+  const close = modal(h('div', { style: { width: 'min(460px, 86vw)' } }, h('h2', {}, `Appeal ${code}`), h('p', { class: 'hint' }, 'A different staff member will review it. You can appeal each action once.'), t, err,
+    h('button', { class: 'btn y', style: { marginTop: '8px' }, onclick: async () => { try { const c = await rpc<string>('create_appeal', { p_action_code: code, p_body: t.value }); toast(`Appeal ${c} sent`); close(); redraw(); } catch (e) { err.textContent = errMsg(e); } } }, 'Send appeal')));
+}

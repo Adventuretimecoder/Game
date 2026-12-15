@@ -27,3 +27,11 @@ python3 tools/gen_rooms.py     # redraw rooms
 ## Known limits
 * Movement is shared player-to-player through Supabase Realtime, so positions are not server-checked (they can't earn anything). Coins, items, trades, chat and rewards are all server-checked.
 * Phase status is tracked in `docs/ROADMAP.md`.
+
+## AI support assistant
+Edge Function `supabase/functions/support-ai` (deployed). Add your key in Supabase → Edge Functions → Secrets as `OPENROUTER_API_KEY`.
+Turn it on/off and pick the model in the staff site's **AI** tab. It only suggests; staff press every button. Every use is logged.
+
+## Bug error logs
+The app keeps the last 60 errors/warnings (crashes, failed server calls, console errors). When a player opens a **Bug report** or
+**Technical issue** ticket, the log and device info are attached (they can untick it). Staff see it on the ticket as "Player's error log".
