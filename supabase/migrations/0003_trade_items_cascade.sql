@@ -1,0 +1,1 @@
+alter table public.trade_items drop constraint trade_items_inventory_id_fkey, add constraint trade_items_inventory_id_fkey foreign key (inventory_id) references public.inventory(id) on delete cascade;

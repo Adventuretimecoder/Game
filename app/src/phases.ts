@@ -1,2 +1,1 @@
-// Each phase registers its features here.
-export {};
+import './phase2';
