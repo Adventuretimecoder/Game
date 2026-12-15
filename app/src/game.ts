@@ -60,6 +60,7 @@ export class Game {
     const [x, y] = this.scene.loadRoom(id, spawn);
     this.roomPill.textContent = ROOM_DATA[id].name;
     this.log.replaceChildren();
+    rpc('set_last_room', { p_room: id }).catch(() => {});
     await this.net.join(id, x, y);
     const n = Number(this.countEl.textContent?.split('/')[0] ?? 0);
     if (n > ROOM_DATA[id].capacity && id !== 'town_square') { toast('That room is full right now.'); return this.goRoom('town_square'); }
