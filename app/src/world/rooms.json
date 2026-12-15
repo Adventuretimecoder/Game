@@ -1,0 +1,353 @@
+{
+ "town_square": {
+  "name": "Town Square",
+  "bg": "town_square",
+  "capacity": 80,
+  "walk": [
+   [
+    30,
+    432
+   ],
+   [
+    560,
+    430
+   ],
+   [
+    612,
+    300
+   ],
+   [
+    712,
+    300
+   ],
+   [
+    760,
+    430
+   ],
+   [
+    1250,
+    432
+   ],
+   [
+    1275,
+    715
+   ],
+   [
+    5,
+    715
+   ]
+  ],
+  "spawn": [
+   640,
+   620
+  ],
+  "hotspots": [
+   {
+    "id": "door_cafe",
+    "label": "Cocoa Caf\u00e9",
+    "x": 244,
+    "y": 318,
+    "w": 80,
+    "h": 110,
+    "action": "door",
+    "to": "cocoa_cafe",
+    "spawn": [
+     640,
+     640
+    ]
+   },
+   {
+    "id": "door_boutique",
+    "label": "Snowflake Boutique",
+    "x": 1096,
+    "y": 318,
+    "w": 80,
+    "h": 110,
+    "action": "door",
+    "to": "boutique",
+    "spawn": [
+     640,
+     640
+    ]
+   },
+   {
+    "id": "path_ski",
+    "label": "Ski Village",
+    "x": 590,
+    "y": 270,
+    "w": 130,
+    "h": 60,
+    "action": "door",
+    "to": "ski_village",
+    "spawn": [
+     640,
+     660
+    ]
+   },
+   {
+    "id": "path_dock",
+    "label": "Dock",
+    "x": 1180,
+    "y": 560,
+    "w": 100,
+    "h": 150,
+    "action": "door",
+    "to": "dock",
+    "spawn": [
+     120,
+     560
+    ]
+   }
+  ]
+ },
+ "cocoa_cafe": {
+  "name": "Cocoa Caf\u00e9",
+  "bg": "cocoa_cafe",
+  "capacity": 40,
+  "walk": [
+   [
+    30,
+    480
+   ],
+   [
+    1250,
+    400
+   ],
+   [
+    1275,
+    715
+   ],
+   [
+    5,
+    715
+   ]
+  ],
+  "spawn": [
+   640,
+   640
+  ],
+  "hotspots": [
+   {
+    "id": "exit",
+    "label": "Town Square",
+    "x": 560,
+    "y": 670,
+    "w": 160,
+    "h": 50,
+    "action": "door",
+    "to": "town_square",
+    "spawn": [
+     284,
+     470
+    ]
+   },
+   {
+    "id": "counter",
+    "label": "Cocoa counter",
+    "x": 20,
+    "y": 260,
+    "w": 420,
+    "h": 210,
+    "action": "info",
+    "text": "Fresh cocoa is coming soon!"
+   }
+  ]
+ },
+ "boutique": {
+  "name": "Snowflake Boutique",
+  "bg": "boutique",
+  "capacity": 40,
+  "walk": [
+   [
+    30,
+    420
+   ],
+   [
+    880,
+    420
+   ],
+   [
+    880,
+    540
+   ],
+   [
+    1250,
+    540
+   ],
+   [
+    1275,
+    715
+   ],
+   [
+    5,
+    715
+   ]
+  ],
+  "spawn": [
+   640,
+   640
+  ],
+  "hotspots": [
+   {
+    "id": "exit",
+    "label": "Town Square",
+    "x": 560,
+    "y": 670,
+    "w": 160,
+    "h": 50,
+    "action": "door",
+    "to": "town_square",
+    "spawn": [
+     1136,
+     470
+    ]
+   },
+   {
+    "id": "shop",
+    "label": "Boutique shop",
+    "x": 890,
+    "y": 360,
+    "w": 320,
+    "h": 170,
+    "action": "shop",
+    "shop": "boutique"
+   }
+  ]
+ },
+ "ski_village": {
+  "name": "Ski Village",
+  "bg": "ski_village",
+  "capacity": 60,
+  "walk": [
+   [
+    30,
+    500
+   ],
+   [
+    400,
+    490
+   ],
+   [
+    400,
+    430
+   ],
+   [
+    1250,
+    430
+   ],
+   [
+    1275,
+    715
+   ],
+   [
+    5,
+    715
+   ]
+  ],
+  "spawn": [
+   640,
+   660
+  ],
+  "hotspots": [
+   {
+    "id": "path_town",
+    "label": "Town Square",
+    "x": 560,
+    "y": 650,
+    "w": 170,
+    "h": 70,
+    "action": "door",
+    "to": "town_square",
+    "spawn": [
+     650,
+     340
+    ]
+   },
+   {
+    "id": "sled",
+    "label": "Sled Race",
+    "x": 890,
+    "y": 390,
+    "w": 252,
+    "h": 170,
+    "action": "game",
+    "game": "sled"
+   },
+   {
+    "id": "lodge",
+    "label": "Ski Lodge",
+    "x": 180,
+    "y": 380,
+    "w": 80,
+    "h": 100,
+    "action": "info",
+    "text": "The Ski Lodge opens soon!"
+   }
+  ]
+ },
+ "dock": {
+  "name": "Dock",
+  "bg": "dock",
+  "capacity": 50,
+  "walk": [
+   [
+    120,
+    300
+   ],
+   [
+    520,
+    300
+   ],
+   [
+    520,
+    440
+   ],
+   [
+    1250,
+    450
+   ],
+   [
+    1275,
+    715
+   ],
+   [
+    5,
+    715
+   ],
+   [
+    80,
+    440
+   ]
+  ],
+  "spawn": [
+   120,
+   560
+  ],
+  "hotspots": [
+   {
+    "id": "path_town",
+    "label": "Town Square",
+    "x": 0,
+    "y": 560,
+    "w": 110,
+    "h": 160,
+    "action": "door",
+    "to": "town_square",
+    "spawn": [
+     1160,
+     600
+    ]
+   },
+   {
+    "id": "fishing",
+    "label": "Ice Fishing",
+    "x": 160,
+    "y": 270,
+    "w": 320,
+    "h": 90,
+    "action": "game",
+    "game": "fishing"
+   }
+  ]
+ }
+}

@@ -1,0 +1,41 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run build
+      - name: Create Android project
+        run: |
+          [ -d android ] || npx cap add android
+          npx cap sync android
+          # landscape game + keep the screen awake-friendly defaults
+          sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /' android/app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"0.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
+      - name: Build debug APK
+        working-directory: app/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Snowfall-build-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Snowfall-APK, path: app/Snowfall-build-*.apk }
+      - name: Publish as a downloadable release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Snowfall build ${{ github.run_number }}
+          prerelease: true
+          files: app/Snowfall-build-*.apk
+          body: Test build. On your phone, tap the .apk below to download and install it (allow "install unknown apps" when asked).

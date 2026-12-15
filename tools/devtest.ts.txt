@@ -1,0 +1,16 @@
+// Local visual test without a server: renders a room with sample Pips.
+import './styles.css';
+import Phaser from 'phaser';
+import { WorldScene } from './world/WorldScene';
+const room = new URLSearchParams(location.search).get('room') || 'town_square';
+const s = new WorldScene();
+s.hooks = { ready: () => {
+  s.addPip('me', 'ScaryOwl', 640, 620, 'sky', ['beanie_green'], true);
+  s.loadRoom(room);
+  const others: [string, string, string[], number, number][] = [['Mochi', 'bubblegum', ['flower_crown', 'bow_tie'], 860, 560], ['Biscuit', 'mint', ['headphones', 'boots_brown'], 400, 600], ['Puddle', 'midnight', ['glasses_round', 'scarf_red'], 1000, 660], ['Nova', 'lagoon', ['crown_gold', 'scarf_green'], 260, 500]];
+  others.forEach(([n, c, it, x, y]) => s.addPip(n, n, x, y, c, it));
+  s.pip('Mochi')!.say('Hi! Want to trade?'); s.pip('Biscuit')!.doPose('happy', 99999); s.pip('Nova')!.doPose('wave', 99999);
+  const p = s.pip('Puddle')!; p.view = 'side'; p.flip = true; p.render();
+  (window as any).done = true;
+}, onMoveStart() {}, onMoveEnd() {}, onHotspot() {}, onPlayerTap() {} };
+new Phaser.Game({ type: Phaser.CANVAS, parent: 'game', width: 1280, height: 720, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [s] });

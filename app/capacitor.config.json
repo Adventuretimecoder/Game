@@ -1,0 +1,6 @@
+{
+  "appId": "com.adventuretimecoder.snowfall",
+  "appName": "Snowfall",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#1E3A5F" }
+}
