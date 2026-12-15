@@ -15,12 +15,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1E3A5F; fon
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--navy); }
 .btn.y { background: var(--yellow); } .btn.b { background: var(--sky); color: #fff; } .btn.r { background: #E5484D; color: #fff; }
 .btn:disabled { opacity: .5; pointer-events: none; }
-.iconbtn { width: 46px; height: 46px; padding: 0; border-radius: 16px; font-size: 22px; }
+.iconbtn { width: 42px; height: 42px; padding: 0; border-radius: 16px; font-size: 22px; }
 .top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; pointer-events: none; }
 .top > * { pointer-events: auto; }
 .top .sp { flex: 1; }
 .bottom { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; gap: 7px; align-items: center; }
-.chatbox { display: flex; align-items: center; background: #fff; border: 3px solid var(--navy); border-radius: 18px; padding: 0 10px; height: 46px; width: min(34vw, 330px); box-shadow: 0 4px 0 var(--navy); }
+.chatbox { display: flex; align-items: center; background: #fff; border: 3px solid var(--navy); border-radius: 18px; padding: 0 10px; height: 42px; width: min(26vw, 280px); box-shadow: 0 4px 0 var(--navy); }
 .chatbox input { border: 0; outline: 0; font: 700 15px Nunito, sans-serif; color: var(--navy); width: 100%; background: transparent; }
 .overlay { position: absolute; inset: 0; background: rgba(15,27,45,.45); display: flex; align-items: center; justify-content: center; z-index: 10; }
 .panel { background: #fff; border: 3px solid var(--navy); border-radius: 24px; box-shadow: 0 6px 0 var(--navy); padding: 16px 18px; max-width: 94vw; max-height: 92vh; overflow: auto; position: relative; }

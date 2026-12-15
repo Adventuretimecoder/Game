@@ -6,7 +6,7 @@ An original, cozy multiplayer virtual world for Android, inspired by classic soc
 |---|---|---|
 | Game app (players) | `app/` | Phaser 3 + TypeScript, packaged as an Android APK with Capacitor |
 | Backend | `supabase/` | Supabase: Postgres, Auth, Realtime. All coins, items, trades and moderation are checked on the server |
-| Staff website | `staff/` (Phase 4) | Static site for InfinityFree; talks to Supabase with staff logins; permissions enforced in the database |
+| Staff website | `staff/` | Static site for InfinityFree; talks to Supabase with staff logins; permissions enforced in the database |
 | Art | `tools/` | Python scripts that draw every Pip, item and room as SVG |
 
 ## Getting the APK

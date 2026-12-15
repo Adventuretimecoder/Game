@@ -1,0 +1,26 @@
+name: Deploy staff site to InfinityFree
+# Optional. Add repo secrets FTP_SERVER, FTP_USERNAME, FTP_PASSWORD (from InfinityFree's FTP details) to enable.
+on:
+  push:
+    branches: [main]
+    paths: ['staff/**']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip when FTP secrets are not set
+        if: env.FTP_SERVER == ''
+        run: echo "No FTP secrets yet - upload the staff/ folder by hand, or add the secrets to deploy automatically."
+      - name: Upload staff/ to htdocs
+        if: env.FTP_SERVER != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./staff/
+          server-dir: /htdocs/

@@ -16,6 +16,7 @@ export class Game {
   log = h('div', { class: 'chatlog', style: { display: 'none' } });
   input = h('input', { placeholder: 'Say something…', maxLength: 120, enterKeyHint: 'send' });
   menu: HTMLElement | null = null;
+  recent: { id: number; user_id: string; body: string; created_at: string }[] = [];
 
   async start() {
     const me = store.me!;
@@ -26,7 +27,7 @@ export class Game {
       onMove: (id, x, y) => this.scene.pip(id)?.walkTo(x, y),
       onEmote: (id, e) => this.showEmote(id, e),
       onLook: async (id) => { const [l] = await RoomNet.looks([id]); const p = this.scene.pip(id); if (l && p) p.setLook(l.color, l.items); },
-      onChat: (m) => this.showChat(m.user_id, m.body),
+      onChat: (m) => { this.remember(m); this.showChat(m.user_id, m.body); },
       onCount: (n) => { this.countEl.textContent = `${n} / ${ROOM_DATA[store.room].capacity}`; },
     });
     await Promise.all(['800 15px Nunito', '700 16px Nunito'].map((f) => document.fonts.load(f))).catch(() => {});
@@ -59,14 +60,14 @@ export class Game {
     }
     const [x, y] = this.scene.loadRoom(id, spawn);
     this.roomPill.textContent = ROOM_DATA[id].name;
-    this.log.replaceChildren();
+    this.log.replaceChildren(); this.recent = [];
     rpc('set_last_room', { p_room: id }).catch(() => {});
     await this.net.join(id, x, y);
     const n = Number(this.countEl.textContent?.split('/')[0] ?? 0);
     if (n > ROOM_DATA[id].capacity && id !== 'town_square') { toast('That room is full right now.'); return this.goRoom('town_square'); }
     try {
       const msgs = await rpc<any[]>('get_room_chat', { p_room: id });
-      msgs.reverse().forEach((m) => this.addLog(m.username, m.body));
+      msgs.reverse().forEach((m) => { this.remember(m); this.addLog(m.username, m.body); });
     } catch { /* chat history is optional */ }
   }
 
@@ -90,6 +91,7 @@ export class Game {
     this.scene.pip(uid)?.say(body);
     this.addLog(this.names.get(uid) ?? '?', body);
   }
+  remember(m: { id: number; user_id: string; body: string; created_at: string }) { this.recent.push(m); if (this.recent.length > 80) this.recent.shift(); }
   addLog(name: string, body: string) {
     this.log.append(h('div', {}, h('b', {}, name + ': '), body));
     while (this.log.childElementCount > 60) this.log.firstChild?.remove();
