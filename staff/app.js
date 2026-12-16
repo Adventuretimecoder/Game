@@ -68,7 +68,7 @@
 
   // ---------- layout
   const TABS = [['dashboard', 'Dashboard', null], ['tickets', 'Tickets', 'tickets.view'], ['reports', 'Reports', 'reports.view'], ['cases', 'Cases', 'reports.view'], ['appeals', 'Appeals', 'appeals.review'],
-    ['alerts', 'Trade alerts', 'trades.view'], ['users', 'Users', 'users.view'], ['events', 'Events', null], ['analytics', 'Analytics', null], ['audit', 'Audit log', 'audit.view'], ['ai', 'AI', 'ai.manage'], ['roles', 'Roles', null]];
+    ['alerts', 'Trade alerts', 'trades.view'], ['users', 'Users', 'users.view'], ['events', 'Events', null], ['analytics', 'Analytics', null], ['audit', 'Audit log', 'audit.view'], ['ops', 'Live ops', 'admin.ops'], ['ai', 'AI', 'ai.manage'], ['roles', 'Roles', null]];
   let counts = {};
   function layout(active, left, main) {
     const n = { tickets: counts.tickets_open, reports: counts.reports_open, alerts: counts.alerts_open };
@@ -76,7 +76,7 @@
       h('div', { class: 'hdr' }, h('div', { class: 'logo' }, '✳ Snowfall', h('small', {}, 'Staff Control Panel')),
         h('div', { class: 'who' }, 'Logged in as ', h('b', {}, `${ME.display_name} (${ME.role_name})`), ' · ', h('a', { onclick: async () => { await sb.auth.signOut(); location.reload(); } }, 'Log out'))),
       h('div', { class: 'tabsbar' }, TABS.filter(([, , p]) => !p || can(p)).map(([k, l]) => h('div', { class: 'tb' + (k === active ? ' on' : ''), onclick: () => go('#/' + k) }, l, n[k] ? h('span', { class: 'n' }, n[k]) : null))),
-      h('div', { class: 'wrap' }, h('div', { class: 'left' }, searchBox(), left || null), h('div', { class: 'main' }, main, h('div', { class: 'foot' }, 'Snowfall Staff Panel · every action is logged to the audit log'))));
+      h('div', { class: 'wrap' }, h('div', { class: 'left' }, searchBox(), left || null, box('👥 Staff online now', staffBox)), h('div', { class: 'main' }, main, h('div', { class: 'foot' }, 'Snowfall Staff Panel · every action is logged to the audit log'))));
   }
   function searchBox() {
     const inp = h('input', { class: 'inp', placeholder: 'Player, T-, R-, TR-, IT- …', style: 'width:100%;color:#1C2B3D' });
@@ -136,7 +136,7 @@
       can('trades.reverse') && r.status === 'completed' ? h('div', { style: 'margin-top:6px' }, btn('Reverse this trade 🔑', async () => { const a = await reasonQ(`Reverse ${r.code}`, [], true); if (a) qa('Trade reversal', () => rpc('staff_reverse_trade', { p_code: r.code, p_reason: a.reason, p_ticket: tid })); }, 'dan')) : null);
 
     const groups = [
-      ['ACCOUNT', [[can('users.view'), 'Mod profile', () => go('#/user/' + uid)],
+      ['ACCOUNT', [[can('users.view'), 'Mod profile', () => go('#/user/' + uid)], [can('mod.spectate'), 'Watch live 👁', () => go('#/watch/' + uid)],
         [can('account.security'), 'Security history', () => qa('Security history', () => rpc('staff_security_history', { p_user: uid, p_ticket: tid }), (r) => h('div', {}, h('div', { class: 'small' }, `Email confirmed: ${r.email_confirmed ? 'yes' : 'no'} · last sign-in ${fmt(r.last_sign_in)}`), table(['When', 'Event'], r.events.map((e) => h('tr', {}, h('td', {}, fmt(e.at)), h('td', {}, e.action))))))],
         [can('account.security'), 'Send password reset 🔑', async () => { const a = await reasonQ('Send password reset email'); if (a) qa('Password reset', async () => { const email = await rpc('staff_email_for_reset', { p_user: uid, p_reason: a.reason, p_ticket: tid }); const { error } = await sb.auth.resetPasswordForEmail(email); if (error) throw error; return 'Reset email sent to the player\'s address on file.'; }); }],
         [can('account.security'), 'Revoke sessions 🔑', async () => { const a = await reasonQ('Sign the player out everywhere', [], true); if (a) qa('Sessions revoked', () => rpc('staff_revoke_sessions', { p_user: uid, p_reason: a.reason, p_ticket: tid }).then(() => 'All sessions ended. The player must log in again.')); }]]],
@@ -296,7 +296,7 @@
           .sort((a, b) => new Date(a.at) - new Date(b.at)).map((e) => h('tr', { class: e.note ? 'hl' : '' }, h('td', {}, fmt(e.at)), h('td', {}, e.who), h('td', { class: 'wrapcell' }, e.text)))),
           (() => { const n = h('input', { class: 'inp', style: 'flex:1;color:#1C2B3D', placeholder: 'Add a staff note (players can\'t see this)…' }); return h('div', { class: 'row2', style: 'margin-top:8px' }, n, btn('Add note', async () => { if (!n.value.trim()) return; await run(() => rpc('staff_report_note', { p_id: r.id, p_body: n.value }), 'Note added'); route(); })); })())),
       h('div', { class: 'stack' },
-        box('👤 Reported player', h('div', { class: 'row2' }, h('b', { style: 'font-size:13px' }, can('users.view') ? h('a', { onclick: () => go('#/user/' + ri.id) }, r.reported_name) : r.reported_name), h('span', { class: 'small mute' }, `joined ${fmt(ri.created_at)}`)),
+        box('👤 Reported player', h('div', { class: 'row2' }, h('b', { style: 'font-size:13px' }, can('users.view') ? h('a', { onclick: () => go('#/user/' + ri.id) }, r.reported_name) : r.reported_name), h('span', { class: 'small mute' }, `joined ${fmt(ri.created_at)}`), can('mod.spectate') ? btn('👁 Watch live', () => go('#/watch/' + ri.id)) : null),
           h('div', { class: 'kv' }, h('div', {}, 'Warnings', h('b', {}, ri.warnings)), h('div', {}, 'Active limits', h('b', {}, ri.active_restrictions.join(', ') || 'None')), h('div', {}, 'Trades', h('b', {}, ri.trades)), h('div', {}, 'One-sided', h('b', { style: ri.one_sided ? 'color:#A3261C' : '' }, ri.one_sided))),
           ri.web.length ? [web, h('div', { class: 'small mute' }, 'Red = items went to this player with nothing back.')] : null),
         box('👤 Reporter', h('b', {}, r.reporter_name || '(deleted)'), h('span', { class: 'small mute' }, ` · ${r.reporter_info.upheld} of ${r.reporter_info.filed} reports upheld · ${r.reporter_info.dismissed} dismissed (staff only)`)),
@@ -347,7 +347,7 @@
     const ledger = await rpc('staff_ledger', { p_user: id });
     const reasonQ = (t, danger) => ask(t, [{ name: 'reason', label: 'Reason', type: 'textarea', required: true }], 'Confirm', danger);
     layout('users', null, [...page([h('a', { onclick: () => go('#/users') }, 'Users'), ' » ', u.username], `Player: ${u.username}`, u.staff_role ? tag('STAFF: ' + u.staff_role, 't-pur') : null,
-      u.restrictions.some((x) => x.active) ? tag('RESTRICTED', 't-red') : tag('Good standing', 't-grn')),
+      u.restrictions.some((x) => x.active) ? tag('RESTRICTED', 't-red') : tag('Good standing', 't-grn'), can('mod.spectate') ? h('span', { style: 'margin-left:auto' }, btn('👁 Watch live', () => go('#/watch/' + id), 'pri')) : null),
       h('div', { class: 'cols', style: 'grid-template-columns:1fr 1fr' }, h('div', { class: 'stack' },
         box('👤 Account', h('div', { class: 'kv' }, h('div', {}, 'Joined', h('b', {}, fmt(u.created_at))), h('div', {}, 'Last seen', h('b', {}, fmt(u.last_seen))), h('div', {}, 'Coins', h('b', {}, u.coins)), h('div', {}, 'Reports filed', h('b', {}, u.reports_filed)), h('div', {}, 'Chat filter hits (7d)', h('b', {}, u.filter_hits_7d)), h('div', {}, 'Last room', h('b', {}, u.last_room || '—'))),
           h('div', { class: 'row2', style: 'margin-top:8px' },
@@ -519,6 +519,131 @@
     }
   }
 
+  // ================= Live watch + ops =================
+  let ROOMS = null;
+  const imgCache = {};
+  const img = (src) => imgCache[src] || (imgCache[src] = Object.assign(new Image(), { src }));
+  let watchCleanup = null;
+  async function watch(uid) {
+    watchCleanup?.();
+    const a = await ask('Watch this player live', [{ name: 'reason', label: 'Reason (saved to the audit log), e.g. report R-2202', type: 'textarea', required: true }], 'Start watching');
+    if (!a) return history.back();
+    ROOMS = ROOMS || await fetch('assets/rooms.json').then((r) => r.json());
+    const info = await rpc('staff_spectate_start', { p_user: uid, p_reason: a.reason });
+    const cv = h('canvas', { width: 1280, height: 720, style: 'width:100%;border:1px solid #9FB1C9;background:#DDEBF6' });
+    const ctx = cv.getContext('2d');
+    const status = h('div', { class: 'small' });
+    const chatT = h('tbody');
+    const players = new Map(); // id -> {x,y,tx,ty,name,color,items}
+    let room = info.room, ch = null, rec = null, chunks = [], alive = true;
+    const looks = async (ids) => { const need = ids.filter((i) => !players.get(i)?.name); if (!need.length) return; const { data } = await sb.rpc('get_avatars', { p_ids: need }); (data || []).forEach((l) => Object.assign(players.get(l.id) || {}, { name: l.username, color: l.color, items: l.items })); };
+    async function join(r) {
+      if (ch) await sb.removeChannel(ch);
+      players.clear(); room = r; chatT.replaceChildren();
+      if (!r) { status.textContent = 'Player has no room yet (never joined).'; return; }
+      ch = sb.channel('room:' + r, { config: { presence: { key: 'staff-observer-' + ME.user_id } } }); // observer never calls track(), so players do not see it
+      ch.on('presence', { event: 'sync' }, () => {
+        const st = ch.presenceState(); const ids = Object.keys(st).filter((k) => !k.startsWith('staff-observer'));
+        for (const id of ids) if (!players.has(id)) { const p = st[id][0] || {}; players.set(id, { x: p.x ?? 640, y: p.y ?? 600, tx: p.x ?? 640, ty: p.y ?? 600 }); }
+        for (const id of [...players.keys()]) if (!ids.includes(id)) players.delete(id);
+        looks(ids);
+        status.replaceChildren(`Room: ${ROOMS[r]?.name || r} · ${ids.length} player(s) · `, ids.includes(uid) ? tag('target here', 't-grn') : tag('target not in this room', 't-yel'));
+      });
+      ch.on('broadcast', { event: 'move' }, ({ payload }) => { const p = players.get(payload.id); if (p) { p.tx = payload.x; p.ty = payload.y; } });
+      ch.on('broadcast', { event: 'look' }, ({ payload }) => { const p = players.get(payload.id); if (p) { p.name = null; looks([payload.id]); } });
+      ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: 'room_id=eq.' + r }, ({ new: m }) => {
+        const p = players.get(m.user_id); if (p) { p.say = m.body; p.sayT = Date.now(); }
+        chatT.prepend(h('tr', { class: m.user_id === uid ? 'hl' : '' }, h('td', {}, new Date(m.created_at).toLocaleTimeString()), h('td', {}, p?.name || '?'), h('td', { class: 'wrapcell' }, m.body)));
+      });
+      ch.subscribe();
+    }
+    const COL = { sky: '#3B82F6', berry: '#E5484D', mint: '#22C55E', sunny: '#F5C518', grape: '#8B5CF6', bubblegum: '#F472B6', tangerine: '#F97316', lagoon: '#14B8A6', midnight: '#3A3D5C', cocoa: '#8B5E3C' };
+    function draw() {
+      if (!alive) return;
+      const bg = room && img('assets/rooms/' + room + '.svg');
+      if (bg?.complete && bg.naturalWidth) ctx.drawImage(bg, 0, 0, 1280, 720); else { ctx.fillStyle = '#DDEBF6'; ctx.fillRect(0, 0, 1280, 720); }
+      const list = [...players.entries()].sort((a, b) => a[1].y - b[1].y);
+      for (const [id, p] of list) {
+        p.x += (p.tx - p.x) * 0.12; p.y += (p.ty - p.y) * 0.12;
+        const body = img('assets/pips/' + (p.color || 'sky') + '_front.svg');
+        if (body.complete && body.naturalWidth) ctx.drawImage(body, p.x - 50, p.y - 113, 100, 120);
+        for (const it of p.items || []) { const im = img('assets/items/' + it + '.svg'); if (im.complete && im.naturalWidth) ctx.drawImage(im, p.x - 50, p.y - 113, 100, 120); }
+        if (id === uid) { ctx.strokeStyle = '#E5484D'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(p.x, p.y, 58, 16, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.font = 'bold 16px Verdana'; ctx.textAlign = 'center';
+        const name = p.name || '…'; const w = ctx.measureText(name).width + 16;
+        ctx.fillStyle = id === uid ? '#E5484D' : '#fff'; ctx.fillRect(p.x - w / 2, p.y + 8, w, 22); ctx.fillStyle = id === uid ? '#fff' : '#1E3A5F'; ctx.fillText(name, p.x, p.y + 25);
+        if (p.say && Date.now() - p.sayT < 6500) { ctx.font = 'bold 15px Verdana'; const sw = Math.min(360, ctx.measureText(p.say).width + 20); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1E3A5F'; ctx.lineWidth = 2; ctx.fillRect(p.x - sw / 2, p.y - 160, sw, 28); ctx.strokeRect(p.x - sw / 2, p.y - 160, sw, 28); ctx.fillStyle = '#1E3A5F'; ctx.fillText(p.say.slice(0, 48), p.x, p.y - 140); }
+      }
+      ctx.fillStyle = 'rgba(30,58,95,.75)'; ctx.fillRect(0, 0, 1280, 30); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Verdana'; ctx.textAlign = 'left';
+      ctx.fillText(`STAFF VIEW · ${ROOMS[room]?.name || room || '—'} · ${new Date().toLocaleTimeString()} · watched by ${ME.display_name}${rec ? ' · ● REC' : ''}`, 10, 20);
+      requestAnimationFrame(draw);
+    }
+    // follow the player between rooms
+    const follow = setInterval(async () => { const { data } = await sb.rpc('staff_where', { p_user: uid }); if (data?.room && data.room !== room) join(data.room); }, 5000);
+    watchCleanup = () => { alive = false; clearInterval(follow); if (ch) sb.removeChannel(ch); rec?.stop(); watchCleanup = null; };
+    window.addEventListener('hashchange', () => watchCleanup?.(), { once: true });
+    const reasonQ = (t, extra = []) => ask(t, [...extra, { name: 'reason', label: 'Reason', type: 'textarea', required: true }]);
+    const cmd = async (kind, extra) => { const x = await reasonQ(kind === 'move_room' ? 'Move player' : kind === 'message' ? 'Message player' : 'Disconnect player', extra); if (!x) return;
+      await run(() => rpc('staff_session_command', { p_user: uid, p_kind: kind, p_room: x.room || (kind === 'move_room' ? 'town_square' : null), p_message: x.msg || null, p_reason: x.reason }), 'Sent'); };
+    const download = (blob, name) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); };
+    const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
+    layout('users', null, [...page([h('a', { onclick: () => go('#/user/' + uid) }, info.username), ' » Live view'], `👁 Watching ${info.username}`, info.online ? tag('online', 't-grn') : tag('offline – showing last room', 't-gry')),
+      h('div', { class: 'small mute' }, 'You see what any player in that public room can see: Pips, movement and public chat. You are invisible to players. This session, snapshots and recordings are written to the audit log.'),
+      h('div', { class: 'cols', style: 'grid-template-columns:1fr 300px' },
+        h('div', { class: 'stack' }, box('📺 Live room view', status, cv,
+          h('div', { class: 'row2', style: 'margin-top:6px' },
+            btn('📷 Snapshot', async () => { cv.toBlob((b) => download(b, `snowfall-${info.username}-${stamp()}.png`)); await rpc('staff_spectate_capture', { p_user: uid, p_kind: 'snapshot', p_room: room }); toast('Snapshot saved'); }),
+            (() => { const b = btn('⏺ Record', async () => {
+              if (rec) { rec.stop(); return; }
+              if (!window.MediaRecorder) return toast('Recording is not supported in this browser', true);
+              chunks = []; rec = new MediaRecorder(cv.captureStream(20), { mimeType: MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '' });
+              rec.ondataavailable = (e) => chunks.push(e.data);
+              rec.onstop = async () => { download(new Blob(chunks, { type: 'video/webm' }), `snowfall-${info.username}-${stamp()}.webm`); rec = null; b.textContent = '⏺ Record'; await rpc('staff_spectate_capture', { p_user: uid, p_kind: 'recording', p_room: room }); toast('Recording saved'); };
+              rec.start(); b.textContent = '⏹ Stop recording';
+            }); return b; })())),
+          box('💬 Live public chat in this room', table(['Time', 'Player', 'Message'], []), h('div', { style: 'max-height:240px;overflow:auto' }, h('table', {}, chatT)))),
+        h('div', { class: 'stack' }, box('🎮 Session controls',
+          h('div', { class: 'small mute', style: 'margin-bottom:6px' }, 'The player sees what happened (e.g. "A moderator moved you"). Every command needs a reason.'),
+          h('div', { class: 'row2' }, btn('Move to Town Square', () => cmd('move_room')),
+            btn('Move to room…', () => cmd('move_room', [{ name: 'room', label: 'Room', type: 'select', options: Object.entries(ROOMS).map(([k, v]) => [k, v.name]) }])),
+            btn('Send message', () => cmd('message', [{ name: 'msg', label: 'Message the player will see', type: 'textarea', required: true }])),
+            can('mod.chat_restrict') ? btn('Restrict chat 1h', async () => { const x = await reasonQ('Restrict chat for 1 hour'); if (x) await run(() => rpc('staff_mod_action', { p_user: uid, p_kind: 'chat_restrict', p_hours: 1, p_reason: x.reason }), 'Chat restricted'); }) : null,
+            can('account.security') ? btn('Disconnect', () => cmd('disconnect', [{ name: 'msg', label: 'Message shown to the player', value: 'A moderator ended your session.' }]), 'dan') : null,
+            btn('Open profile', () => go('#/user/' + uid))))))]);
+    join(room); draw();
+  }
+
+  async function ops() {
+    const d = await rpc('staff_ops');
+    const bTxt = h('input', { class: 'fieldx', placeholder: 'Message for everyone' });
+    const kindSel = sel([['banner', 'Banner for everyone'], ['maintenance', 'Maintenance mode (kicks players out)'], ['room_closed', 'Close a room']], 'banner');
+    const roomSel = sel(d.rooms.map((r) => [r.id, r.name]), d.rooms[0]?.id);
+    const rate = d.chat_rate;
+    const rb = h('input', { class: 'fieldx', type: 'number', value: rate.burst, style: 'width:60px' }), rw = h('input', { class: 'fieldx', type: 'number', value: rate.window_s, style: 'width:60px' }), rg = h('input', { class: 'fieldx', type: 'number', value: rate.min_gap_ms, style: 'width:80px' });
+    layout('ops', null, [...page('Admin', 'Live operations', d.maintenance ? tag('MAINTENANCE ON', 't-red') : tag('Game open', 't-grn')),
+      h('div', { class: 'cols', style: 'grid-template-columns:1fr 1fr' }, h('div', { class: 'stack' },
+        box('📣 Announce', h('div', { class: 'row2' }, kindSel, roomSel), h('div', { style: 'margin:6px 0' }, bTxt),
+          btn('Send', async () => { if (!bTxt.value.trim()) return toast('Write a message', true); if (kindSel.value === 'maintenance' && !confirm('Start maintenance? All players (not staff) are moved out and blocked until you end it.')) return;
+            await run(() => rpc('staff_announce', { p_kind: kindSel.value, p_message: bTxt.value, p_room: kindSel.value === 'room_closed' ? roomSel.value : null }), 'Sent live'); route(); }, 'pri')),
+        box('📜 Recent announcements', d.announcements.length ? table(['When', 'Type', 'Message', 'By', ''], d.announcements.map((a) => h('tr', {}, h('td', {}, fmt(a.at)), h('td', {}, a.kind.replace('_', ' ') + (a.room ? ` (${a.room})` : '')), h('td', { class: 'wrapcell' }, a.message), h('td', {}, a.by),
+          h('td', {}, a.active ? btn('End', async () => { await run(() => rpc('staff_announce_end', { p_id: a.id }), 'Ended'); route(); }) : tag('ended', 't-gry'))))) : h('div', { class: 'mute' }, 'None yet.')),
+        box('🗺 Rooms', table(['Room', 'Capacity', 'State'], d.rooms.map((r) => h('tr', {}, h('td', {}, r.name), h('td', {}, r.capacity), h('td', {}, r.enabled ? tag('open', 't-grn') : tag('closed', 't-red'))))), h('div', { class: 'small mute', style: 'margin-top:4px' }, 'Close a room with Announce → "Close a room". End that announcement to reopen it.'))),
+      h('div', { class: 'stack' },
+        box('🧹 Chat filter', h('div', { class: 'small mute' }, '"mask" hides the word with ***; "block" stops the message and logs it.'),
+          table(['Word or phrase', 'Action', 'Severity', ''], d.filter.map((f) => h('tr', {}, h('td', {}, f.term), h('td', {}, f.action), h('td', {}, f.severity), h('td', {}, btn('Remove', async () => { await run(() => rpc('staff_filter_set', { p_term: f.term, p_action: f.action, p_severity: f.severity, p_delete: true }), 'Removed'); route(); }))))),
+          h('div', { style: 'margin-top:6px' }, btn('+ Add word', async () => { const a = await ask('Add to chat filter', [{ name: 't', label: 'Word or phrase', required: true }, { name: 'a', label: 'Action', type: 'select', options: [['mask', 'Mask'], ['block', 'Block']] }, { name: 's', label: 'Severity 1–3', type: 'number', value: 1 }], 'Add'); if (a) { await run(() => rpc('staff_filter_set', { p_term: a.t, p_action: a.a, p_severity: Number(a.s) }), 'Added'); route(); } }))),
+        box('⏱ Chat rate limit', h('div', { class: 'row2' }, 'Max', rb, 'messages per', rw, 'seconds, at least', rg, 'ms apart'), h('div', { style: 'margin-top:6px' }, btn('Save', async () => { await run(() => rpc('staff_chat_rate_set', { p_burst: Number(rb.value), p_window: Number(rw.value), p_gap: Number(rg.value) }), 'Saved'); }, 'pri')))))]);
+  }
+
+  // live staff presence (who is online and on which page)
+  let staffCh = null; const staffBox = h('div', { class: 'small', style: 'line-height:1.8' }, 'Connecting…');
+  function staffPresence() {
+    if (staffCh) { staffCh.track({ name: ME.display_name, page: location.hash || '#/dashboard', at: Date.now() }); return; }
+    staffCh = sb.channel('staff-presence', { config: { presence: { key: ME.user_id } } });
+    staffCh.on('presence', { event: 'sync' }, () => { const st = staffCh.presenceState(); staffBox.replaceChildren(...Object.values(st).map((v) => { const p = v[0]; return h('div', {}, '● ', h('b', {}, p.name), ' – ', h('span', { class: 'mute' }, (p.page || '').replace('#/', '') || 'dashboard')); })); });
+    staffCh.subscribe((s) => { if (s === 'SUBSCRIBED') staffPresence(); });
+  }
+
   // ---------- router
   async function route() {
     const [, p1, p2] = (location.hash || '#/dashboard').split('/');
@@ -544,6 +669,8 @@
         case 'events': return await events();
         case 'analytics': return await analytics(p2 || 14);
         case 'ai': return await aiPage();
+        case 'watch': return await watch(p2);
+        case 'ops': return await ops();
         default: return await dashboard();
       }
     } catch (e) { layout(p1, null, box('✖ Error', h('div', {}, e.message))); }
@@ -570,8 +697,8 @@
     if (!data.session) return login();
     try { ME = await rpc('staff_me'); } catch (e) { ME = null; }
     if (!ME) { await sb.auth.signOut(); return login('This account is not a staff account.'); }
-    window.addEventListener('hashchange', route);
-    route();
+    window.addEventListener('hashchange', () => { route(); staffPresence(); });
+    route(); staffPresence();
   }
   start();
 })();
